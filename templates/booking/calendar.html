@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistem Booking Ruangan</title>
+    <!-- FullCalendar & Bootstrap CSS -->
+    <link href='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css' rel='stylesheet' />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <style>
+        #calendar { max-width: 1100px; margin: 40px auto; font-family: Arial, sans-serif; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2 class="text-center mt-4">Sistem Pemesanan Ruang D.1 - 111</h2>
+        <h2 class="text-center mt-4">Rumpun Pendidikan IPA & Ilmu Lingkungan</h2>
+        <div id='calendar'></div>
+    </div>
+
+    <!-- MODAL FORM BOOTSTRAP -->
+    <div class="modal fade" id="bookingModal" tabindex="-1">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Form Pengajuan Ruangan</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <!-- Form Input -->
+            <form id="bookingForm">
+                {% csrf_token %} <!-- Wajib di Django untuk keamanan form -->
+                <div class="mb-3">
+                    <label>Nama Pemohon</label>
+                    <input type="text" class="form-control" id="applicant_name" required placeholder="Masukkan Nama Lengkap">
+                </div>
+                <div class="mb-3">
+                    <label>Kriteria Pemohon</label>
+                    <select class="form-select" id="applicant_role" required>
+                        <option value="">-- Pilih Kriteria --</option>
+                        <option value="dosen">Dosen/Tendik</option>
+                        <option value="mahasiswa">Mahasiswa</option>
+                        <option value="hima">HIMA</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label>Judul Kegiatan / Mata Kuliah</label>
+                    <input type="text" class="form-control" id="title" required placeholder="Cth: Rapat HIMA / Kelas PBO">
+                </div>
+                <div class="mb-3">
+                    <label>Ruangan</label>
+                    <!-- Input untuk dilihat user (dikunci/readonly) -->
+                    <input type="text" class="form-control" value="{{ room.name }}" readonly>
+                    <!-- Input sembunyi untuk dikirim ke sistem JavaScript -->
+                    <input type="hidden" id="room_id" value="{{ room.id }}">
+                </div>
+                <div class="mb-3">
+                    <label>No. WhatsApp</label>
+                    <input type="text" class="form-control" id="applicant_wa" required placeholder="Contoh: 08123456789">
+                </div>
+                <div class="mb-3">
+                    <label>Waktu Mulai</label>
+                    <!-- type="datetime-local" agar jam bisa diedit -->
+                    <input type="datetime-local" class="form-control" id="start_time" required>
+                </div>
+                
+                <div class="mb-3">
+                    <label>Durasi Penggunaan</label>
+                    <select class="form-select" id="durasi">
+                        <option value="60">1 Jam</option>
+                        <option value="90">1.5 Jam</option>
+                        <option value="120">2 Jam</option>
+                        <option value="180">3 Jam</option>
+                        <option value="manual">Atur Manual di Bawah</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label>Waktu Selesai</label>
+                    <!-- type="datetime-local" agar jam bisa diedit manual -->
+                    <input type="datetime-local" class="form-control" id="end_time" required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">Ajukan Sekarang</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAMBAHKAN FOOTER DI SINI -->
+    <footer class="bg-light text-center text-muted py-3 mt-5 border-top">
+        <div class="container">
+            <p class="mb-0">&copy; v. 2.0   by: RaTuru</p>
+        </div>
+    </footer>
+    <!-- AKHIR FOOTER -->
+
+    <!-- Script Library JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js'></script>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var calendarEl = document.getElementById('calendar');
+            var bookingModal = new bootstrap.Modal(document.getElementById('bookingModal'));
+
+            var calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'timeGridWeek',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                },
+                slotMinTime: "07:00:00",
+                slotMaxTime: "20:00:00",
+                allDaySlot: false,
+                slotLabelFormat: {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false // Menonaktifkan AM/PM di sumbu waktu kiri
+                },
+                eventTimeFormat: {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false // Menonaktifkan AM/PM pada teks jadwal di dalam kalender
+                },
+                events: '/api/bookings/', 
+                selectable: true,
+                selectMirror: true,
+
+                // SAAT USER MENARIK/MEMBLOK JAM DI KALENDER
+                select: function(info) {
+                    // slice(0, 16) akan mengambil format "YYYY-MM-DDTHH:MM" saja
+                    document.getElementById('start_time').value = info.startStr.slice(0, 16);
+                    document.getElementById('end_time').value = info.endStr.slice(0, 16);
+                    
+                    // Set dropdown ke "manual" agar tidak menimpa tarikan drag kalender
+                    document.getElementById('durasi').value = 'manual';
+                    
+                    bookingModal.show();
+                    calendar.unselect();
+                },
+                // SAAT JADWAL YANG SUDAH ADA DIKLIK
+                eventClick: function(info) {
+                    var props = info.event.extendedProps;
+                    
+                    // Cek agar tidak error jika diklik tapi data tidak lengkap
+                    var nama = props.applicant_name ? props.applicant_name : '-';
+                    var wa = props.applicant_wa ? props.applicant_wa : '-';
+
+                    alert(
+                        'Kegiatan: ' + info.event.title + '\n' +
+                        'Pemohon: ' + nama + '\n' +
+                        'No. WA: ' + wa + '\n' +
+                        'Status: ' + (props.status === 'approved' ? 'Telah Dipesan' : 'Menunggu')
+                    );
+                }
+            });
+            calendar.render();
+            // FUNGSI UNTUK MENGHITUNG OTOMATIS WAKTU SELESAI BERDASARKAN DURASI
+            const startTimeInput = document.getElementById('start_time');
+            const endTimeInput = document.getElementById('end_time');
+            const durasiSelect = document.getElementById('durasi');
+
+            function hitungWaktuSelesai() {
+                if (durasiSelect.value !== 'manual' && startTimeInput.value) {
+                    let startObj = new Date(startTimeInput.value);
+                    
+                    // Tambahkan menit sesuai pilihan durasi
+                    startObj.setMinutes(startObj.getMinutes() + parseInt(durasiSelect.value));
+                    
+                    // Format kembali ke YYYY-MM-DDTHH:MM (format wajib datetime-local)
+                    let tzOffset = startObj.getTimezoneOffset() * 60000; 
+                    let localISO = new Date(startObj - tzOffset).toISOString().slice(0, 16);
+                    
+                    endTimeInput.value = localISO;
+                }
+            }
+
+            // Jalankan fungsi hitung ketika input durasi atau waktu mulai diubah user
+            durasiSelect.addEventListener('change', hitungWaktuSelesai);
+            startTimeInput.addEventListener('change', hitungWaktuSelesai);
+
+            // SAAT TOMBOL "AJUKAN SEKARANG" DIKLIK
+            document.getElementById('bookingForm').addEventListener('submit', function(e) {
+                e.preventDefault(); // Mencegah halaman reload
+                
+                // Ambil data dari form
+                var title = document.getElementById('title').value;
+                var applicant_name = document.getElementById('applicant_name').value; // BARU
+                var applicant_role = document.getElementById('applicant_role').value; // BARU
+                var applicant_wa = document.getElementById('applicant_wa').value;
+                var room_id = document.getElementById('room_id').value;
+                var start_time = document.getElementById('start_time').value;
+                var end_time = document.getElementById('end_time').value;
+                var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+                
+                // Kirim ke server menggunakan Fetch API (AJAX)
+                fetch('/api/create-booking/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify({
+                        title: title,
+                        applicant_name: applicant_name, // BARU
+                        applicant_role: applicant_role, // BARU
+                        applicant_wa: applicant_wa,
+                        room_id: room_id,
+                        start_time: start_time,
+                        end_time: end_time
+                    })
+                })
+
+                .then(response => response.json())
+                .then(data => {
+                    if(data.status === 'success') {
+                        alert(data.message);
+                        bookingModal.hide(); // Tutup modal
+                        document.getElementById('bookingForm').reset(); // Kosongkan form
+                        calendar.refetchEvents(); // Refresh jadwal di kalender tanpa reload web!
+                    } else {
+                        alert(data.message);
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+</html>
